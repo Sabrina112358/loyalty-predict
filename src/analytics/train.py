@@ -206,7 +206,7 @@ df.dtypes
 # Sample - OOT
 
 df_oot = df[df["dtRef"]>= "2025-09-01"]
-df_oot
+df_oot.head()
 
 # %%
 
@@ -326,3 +326,180 @@ plot_distribuicao(
 
 resumo = analise_outliers(X_train_transformed, features_train)
 resumo
+# %%
+
+from sklearn import tree
+from sklearn import ensemble
+from sklearn import metrics
+
+# Dummy Classifier
+
+y_predict_dummy = pd.Series([0] * len(y_test))
+y_proba_dummy = pd.Series([y_train.mean()] * len(y_test))
+
+acc_dummy = metrics.accuracy_score(y_test, y_predict_dummy)
+auc_dummy = metrics.roc_auc_score(y_test, y_proba_dummy)
+
+print(f"Acurácia Dummy: {acc_dummy:.4f}")
+print(f"AUC Dummy: {auc_dummy:.4f}")
+
+# %%
+
+# Model - Tree
+
+model_tree = tree.DecisionTreeClassifier(
+    random_state=42,
+    min_samples_leaf=50
+)
+model_tree.fit(X_train_transformed, y_train)
+
+# Assess - Tree
+y_pred_train = model_tree.predict(X_train_transformed)
+y_proba_train = model_tree.predict_proba(X_train_transformed)[:, 1]
+
+acc_train = metrics.accuracy_score(y_train, y_pred_train)
+auc_train = metrics.roc_auc_score(y_train, y_proba_train)
+
+print(f"Acurácia Treino Tree: {acc_train:.4f}")
+print(f"AUC Treino Tree: {auc_train:.4f}")
+
+
+# %%
+
+# Model - Random Forest
+model_rf = ensemble.RandomForestClassifier(
+    random_state=42,
+    min_samples_leaf=60
+)
+model_rf.fit(X_train_transformed, y_train)
+
+# Assess - Random Forest
+y_pred_train = model_rf.predict(X_train_transformed)
+y_proba_train = model_rf.predict_proba(X_train_transformed)[:, 1]
+
+acc_train = metrics.accuracy_score(y_train, y_pred_train)
+auc_train = metrics.roc_auc_score(y_train, y_proba_train)
+
+print(f"Acurácia Treino Random Forest: {acc_train:.4f}")
+print(f"AUC Treino Random Forest: {auc_train:.4f}")
+
+# %%
+
+# Model - Adaboost
+model_adaboost = ensemble.AdaBoostClassifier(
+    random_state=42,
+    n_estimators=150,
+    learning_rate=0.1
+)
+model_adaboost.fit(X_train_transformed, y_train)
+
+# Assess - Adaboost
+y_pred_train = model_adaboost.predict(X_train_transformed)
+y_proba_train = model_adaboost.predict_proba(X_train_transformed)[:, 1]
+
+acc_train = metrics.accuracy_score(y_train, y_pred_train)
+auc_train = metrics.roc_auc_score(y_train, y_proba_train)
+
+print(f"Acurácia Treino Adaboost: {acc_train:.4f}")
+print(f"AUC Treino Adaboost: {auc_train:.4f}")
+
+# %%
+
+# Teste - Avaliação dos Modelos
+
+X_test_transformed = drop_num_features_median.transform(X_test)
+X_test_transformed = fill_0.transform(X_test_transformed)
+X_test_transformed = imput_categ_desc.transform(X_test_transformed)
+X_test_transformed = imput_1000.transform(X_test_transformed)
+X_test_transformed = onehot.transform(X_test_transformed)
+
+
+# Tree
+y_pred_test = model_tree.predict(X_test_transformed)
+y_proba_test = model_tree.predict_proba(X_test_transformed)[:, 1]
+
+acc_test = metrics.accuracy_score(y_test, y_pred_test)
+auc_test = metrics.roc_auc_score(y_test, y_proba_test)
+
+print(f"Acurácia Teste Árvore: {acc_test:.4f}")
+print(f"AUC Teste Árvore: {auc_test:.4f}")
+
+# Random Forest
+y_pred_test = model_rf.predict(X_test_transformed)
+y_proba_test = model_rf.predict_proba(X_test_transformed)[:, 1]
+
+acc_test = metrics.accuracy_score(y_test, y_pred_test)
+auc_test = metrics.roc_auc_score(y_test, y_proba_test)
+
+print(f"\nAcurácia Teste Random Forest: {acc_test:.4f}")
+print(f"AUC Teste Random Forest: {auc_test:.4f}")
+
+# Adaboost
+y_pred_test = model_adaboost.predict(X_test_transformed)
+y_proba_test = model_adaboost.predict_proba(X_test_transformed)[:, 1]
+
+acc_test = metrics.accuracy_score(y_test, y_pred_test)
+auc_test = metrics.roc_auc_score(y_test, y_proba_test)
+
+print(f"\nAcurácia Teste Adaboost: {acc_test:.4f}")
+print(f"AUC Teste Adaboost: {auc_test:.4f}")
+
+# %%
+
+# Feature Importance - Random Forest
+feature_names = X_train_transformed.columns.tolist()
+
+feature_importances = pd.Series(model_rf.feature_importances_, index=feature_names)
+feature_importances.sort_values(ascending=False)
+
+# %%
+
+# Feature Importance - Adaboost
+feature_names = X_train_transformed.columns.tolist()
+
+feature_importances = pd.Series(model_adaboost.feature_importances_, index=feature_names)
+feature_importances.sort_values(ascending=False)
+# %%
+
+# OOT - Avaliação dos Modelos
+
+X_oot = df_oot[features]
+y_oot = df_oot[target]
+
+X_oot_transformed = drop_num_features_median.transform(X_oot)
+X_oot_transformed = fill_0.transform(X_oot_transformed)
+X_oot_transformed = imput_categ_desc.transform(X_oot_transformed)
+X_oot_transformed = imput_1000.transform(X_oot_transformed)
+X_oot_transformed = onehot.transform(X_oot_transformed)
+
+
+# Tree
+y_pred_oot = model_tree.predict(X_oot_transformed)
+y_proba_oot = model_tree.predict_proba(X_oot_transformed)[:, 1]
+
+acc_oot = metrics.accuracy_score(y_oot, y_pred_oot)
+auc_oot = metrics.roc_auc_score(y_oot, y_proba_oot)
+
+print(f"Acurácia OOT Árvore: {acc_oot:.4f}")
+print(f"AUC OOT Árvore: {auc_oot:.4f}")
+
+# Random Forest
+y_pred_oot = model_rf.predict(X_oot_transformed)
+y_proba_oot = model_rf.predict_proba(X_oot_transformed)[:, 1]
+
+acc_oot = metrics.accuracy_score(y_oot, y_pred_oot)
+auc_oot = metrics.roc_auc_score(y_oot, y_proba_oot)
+
+print(f"\nAcurácia OOT Random Forest: {acc_oot:.4f}")
+print(f"AUC OOT Random Forest: {auc_oot:.4f}")
+
+# Adaboost
+y_pred_oot = model_adaboost.predict(X_oot_transformed)
+y_proba_oot = model_adaboost.predict_proba(X_oot_transformed)[:, 1]
+
+acc_oot = metrics.accuracy_score(y_oot, y_pred_oot)
+auc_oot = metrics.roc_auc_score(y_oot, y_proba_oot)
+
+print(f"\nAcurácia OOT Adaboost: {acc_oot:.4f}")
+print(f"AUC OOT Adaboost: {auc_oot:.4f}")
+ # %%
