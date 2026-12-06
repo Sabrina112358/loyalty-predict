@@ -221,3 +221,8 @@ __marimo__/
 *.csv
 *.db
 .data/
+data/analytics/database.db
+data/loyalty-system/clientes.csv
+data/loyalty-system/database.db
+data/loyalty-system/transacao_produto.csv
+data/loyalty-system/transacoes.csv
