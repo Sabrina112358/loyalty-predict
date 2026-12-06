@@ -255,7 +255,7 @@ bivariada
 bivariada_catAtual = df_train.groupby('descLifeCycleAtual')[target].mean()
 bivariada_catD28 = df_train.groupby('descLifeCycleD28')[target].mean()
 
-print(bivariada_catAtual, " ", bivariada_catD28)
+print(bivariada_catAtual, "\n", bivariada_catD28)
 
 # %%
 
@@ -270,17 +270,6 @@ print("Quantidade de Features Numéricas com Razão 1: ", len(remove_numerical_f
 
 drop_num_features_median = selection.DropFeatures(features_to_drop=remove_numerical_features)
 
-X_train_transformed = drop_num_features_median.fit_transform(X_train)
-
-# %%
-
-# Explore - Missing Values
-
-df_missings = X_train_transformed.isna().mean()
-df_missings = df_missings[df_missings > 0].sort_values(ascending=True)
-df_missings
-
-
 # %%
 
 # Modify - Fill
@@ -292,7 +281,6 @@ fill_0 = imputation.ArbitraryNumberImputer(arbitrary_number=0, variables = fill_
 imput_categ_desc = imputation.CategoricalImputer(fill_value='Novo-usuario', 
                                                  variables=['descLifeCycleAtual', 'descLifeCycleD28'])
 
-
 imput_1000 = imputation.ArbitraryNumberImputer(
     arbitrary_number=1000,
     variables=['avgIntervaloDiasVida',
@@ -303,35 +291,62 @@ imput_1000 = imputation.ArbitraryNumberImputer(
 ## Modify - One Hot Encoding
 onehot = encoding.OneHotEncoder(variables=categorical_features)
 
-X_train_transformed = fill_0.fit_transform(X_train_transformed)
-X_train_transformed = imput_categ_desc.fit_transform(X_train_transformed)
-X_train_transformed = imput_1000.fit_transform(X_train_transformed)
-X_train_transformed = onehot.fit_transform(X_train_transformed)
- # %%
-
-## Analysis - Outliers and Distribution
-
-features_train = X_train_transformed.columns.tolist()
-
-# Distribuição separada por classe do target (Fiel x Não Fiel)
-plot_distribuicao(
-    X_train_transformed,
-    sorted(features_train),
-    target=y_train,
-    save_dir="/home/sabrina/Documents/projetos/loyalty-predict/img",
-    filename="distribuicao_por_target.png",
-)
-
-# %%
-
-resumo = analise_outliers(X_train_transformed, features_train)
-resumo
 # %%
 
 from sklearn import tree
 from sklearn import ensemble
 from sklearn import metrics
+from sklearn import pipeline
 
+model = ensemble.AdaBoostClassifier(
+    random_state=42,
+    n_estimators=150,
+    learning_rate=0.1
+)
+
+model_pipeline = pipeline.Pipeline(steps=[
+    ("Remove Features pela Razão", drop_num_features_median),
+    ("Imputação Zeros", fill_0),
+    ("Imputação Não Usuário", imput_categ_desc),
+    ("Imputação 1000", imput_1000),
+    ("One Hot Encoding", onehot),
+    ("Algoritmo", model), 
+])
+
+model_pipeline.fit(X_train, y_train)
+
+# %%
+# Treino - Métricas
+y_pred_train = model_pipeline.predict(X_train)
+y_proba_train = model_pipeline.predict_proba(X_train)[:, 1]
+
+acc_train = metrics.accuracy_score(y_train, y_pred_train)
+auc_train = metrics.roc_auc_score(y_train, y_proba_train)
+
+print(f"Treino - Acurácia: {acc_train:.4f} | AUC: {auc_train:.4f}")
+
+# Teste - Métricas
+y_pred_test = model_pipeline.predict(X_test)
+y_proba_test = model_pipeline.predict_proba(X_test)[:, 1]
+
+acc_test = metrics.accuracy_score(y_test, y_pred_test)
+auc_test = metrics.roc_auc_score(y_test, y_proba_test)
+
+print(f"Teste - Acurácia: {acc_test:.4f} | AUC: {auc_test:.4f}")
+
+# OOT - Métricas
+X_oot = df_oot[features]
+y_oot = df_oot[target]
+
+y_pred_oot = model_pipeline.predict(X_oot)
+y_proba_oot = model_pipeline.predict_proba(X_oot)[:, 1]
+
+acc_oot = metrics.accuracy_score(y_oot, y_pred_oot)
+auc_oot = metrics.roc_auc_score(y_oot, y_proba_oot)
+
+print(f"OOT - Acurácia: {acc_oot:.4f} | AUC: {auc_oot:.4f}")
+# %%
+ 
 # Dummy Classifier
 
 y_predict_dummy = pd.Series([0] * len(y_test))
@@ -342,164 +357,27 @@ auc_dummy = metrics.roc_auc_score(y_test, y_proba_dummy)
 
 print(f"Acurácia Dummy: {acc_dummy:.4f}")
 print(f"AUC Dummy: {auc_dummy:.4f}")
-
 # %%
 
-# Model - Tree
+feature_names = model_pipeline[:-1].transform(X_train.head(1))\
+    .columns\
+    .tolist()
 
-model_tree = tree.DecisionTreeClassifier(
-    random_state=42,
-    min_samples_leaf=50
-)
-model_tree.fit(X_train_transformed, y_train)
-
-# Assess - Tree
-y_pred_train = model_tree.predict(X_train_transformed)
-y_proba_train = model_tree.predict_proba(X_train_transformed)[:, 1]
-
-acc_train = metrics.accuracy_score(y_train, y_pred_train)
-auc_train = metrics.roc_auc_score(y_train, y_proba_train)
-
-print(f"Acurácia Treino Tree: {acc_train:.4f}")
-print(f"AUC Treino Tree: {auc_train:.4f}")
-
-
-# %%
-
-# Model - Random Forest
-model_rf = ensemble.RandomForestClassifier(
-    random_state=42,
-    min_samples_leaf=60
-)
-model_rf.fit(X_train_transformed, y_train)
-
-# Assess - Random Forest
-y_pred_train = model_rf.predict(X_train_transformed)
-y_proba_train = model_rf.predict_proba(X_train_transformed)[:, 1]
-
-acc_train = metrics.accuracy_score(y_train, y_pred_train)
-auc_train = metrics.roc_auc_score(y_train, y_proba_train)
-
-print(f"Acurácia Treino Random Forest: {acc_train:.4f}")
-print(f"AUC Treino Random Forest: {auc_train:.4f}")
-
-# %%
-
-# Model - Adaboost
-model_adaboost = ensemble.AdaBoostClassifier(
-    random_state=42,
-    n_estimators=150,
-    learning_rate=0.1
-)
-model_adaboost.fit(X_train_transformed, y_train)
-
-# Assess - Adaboost
-y_pred_train = model_adaboost.predict(X_train_transformed)
-y_proba_train = model_adaboost.predict_proba(X_train_transformed)[:, 1]
-
-acc_train = metrics.accuracy_score(y_train, y_pred_train)
-auc_train = metrics.roc_auc_score(y_train, y_proba_train)
-
-print(f"Acurácia Treino Adaboost: {acc_train:.4f}")
-print(f"AUC Treino Adaboost: {auc_train:.4f}")
-
-# %%
-
-# Teste - Avaliação dos Modelos
-
-X_test_transformed = drop_num_features_median.transform(X_test)
-X_test_transformed = fill_0.transform(X_test_transformed)
-X_test_transformed = imput_categ_desc.transform(X_test_transformed)
-X_test_transformed = imput_1000.transform(X_test_transformed)
-X_test_transformed = onehot.transform(X_test_transformed)
-
-
-# Tree
-y_pred_test = model_tree.predict(X_test_transformed)
-y_proba_test = model_tree.predict_proba(X_test_transformed)[:, 1]
-
-acc_test = metrics.accuracy_score(y_test, y_pred_test)
-auc_test = metrics.roc_auc_score(y_test, y_proba_test)
-
-print(f"Acurácia Teste Árvore: {acc_test:.4f}")
-print(f"AUC Teste Árvore: {auc_test:.4f}")
-
-# Random Forest
-y_pred_test = model_rf.predict(X_test_transformed)
-y_proba_test = model_rf.predict_proba(X_test_transformed)[:, 1]
-
-acc_test = metrics.accuracy_score(y_test, y_pred_test)
-auc_test = metrics.roc_auc_score(y_test, y_proba_test)
-
-print(f"\nAcurácia Teste Random Forest: {acc_test:.4f}")
-print(f"AUC Teste Random Forest: {auc_test:.4f}")
-
-# Adaboost
-y_pred_test = model_adaboost.predict(X_test_transformed)
-y_proba_test = model_adaboost.predict_proba(X_test_transformed)[:, 1]
-
-acc_test = metrics.accuracy_score(y_test, y_pred_test)
-auc_test = metrics.roc_auc_score(y_test, y_proba_test)
-
-print(f"\nAcurácia Teste Adaboost: {acc_test:.4f}")
-print(f"AUC Teste Adaboost: {auc_test:.4f}")
-
-# %%
-
-# Feature Importance - Random Forest
-feature_names = X_train_transformed.columns.tolist()
-
-feature_importances = pd.Series(model_rf.feature_importances_, index=feature_names)
-feature_importances.sort_values(ascending=False)
-
-# %%
-
-# Feature Importance - Adaboost
-feature_names = X_train_transformed.columns.tolist()
-
-feature_importances = pd.Series(model_adaboost.feature_importances_, index=feature_names)
+feature_importances = pd.Series(model_pipeline.named_steps["Algoritmo"].feature_importances_, 
+        index=feature_names)
 feature_importances.sort_values(ascending=False)
 # %%
 
-# OOT - Avaliação dos Modelos
+# Registro e armazenamento do modelo
 
-X_oot = df_oot[features]
-y_oot = df_oot[target]
+model_series = pd.Series({
+    "model_name": "adaboost_fiel",
+    "model": model_pipeline,
+    "features": X_train.columns.tolist(),
+    "auc_train": auc_train,
+    "auc_test": auc_test,
+    "auc_oot": auc_oot
+})
 
-X_oot_transformed = drop_num_features_median.transform(X_oot)
-X_oot_transformed = fill_0.transform(X_oot_transformed)
-X_oot_transformed = imput_categ_desc.transform(X_oot_transformed)
-X_oot_transformed = imput_1000.transform(X_oot_transformed)
-X_oot_transformed = onehot.transform(X_oot_transformed)
-
-
-# Tree
-y_pred_oot = model_tree.predict(X_oot_transformed)
-y_proba_oot = model_tree.predict_proba(X_oot_transformed)[:, 1]
-
-acc_oot = metrics.accuracy_score(y_oot, y_pred_oot)
-auc_oot = metrics.roc_auc_score(y_oot, y_proba_oot)
-
-print(f"Acurácia OOT Árvore: {acc_oot:.4f}")
-print(f"AUC OOT Árvore: {auc_oot:.4f}")
-
-# Random Forest
-y_pred_oot = model_rf.predict(X_oot_transformed)
-y_proba_oot = model_rf.predict_proba(X_oot_transformed)[:, 1]
-
-acc_oot = metrics.accuracy_score(y_oot, y_pred_oot)
-auc_oot = metrics.roc_auc_score(y_oot, y_proba_oot)
-
-print(f"\nAcurácia OOT Random Forest: {acc_oot:.4f}")
-print(f"AUC OOT Random Forest: {auc_oot:.4f}")
-
-# Adaboost
-y_pred_oot = model_adaboost.predict(X_oot_transformed)
-y_proba_oot = model_adaboost.predict_proba(X_oot_transformed)[:, 1]
-
-acc_oot = metrics.accuracy_score(y_oot, y_pred_oot)
-auc_oot = metrics.roc_auc_score(y_oot, y_proba_oot)
-
-print(f"\nAcurácia OOT Adaboost: {acc_oot:.4f}")
-print(f"AUC OOT Adaboost: {auc_oot:.4f}")
- # %%
+model_series.to_pickle("model_fiel.pkl")
+# %%
